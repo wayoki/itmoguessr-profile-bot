@@ -97,14 +97,16 @@ function activateProfile(){
   const url=p.getProperty('PROFILE_WEB_APP_URL')||ScriptApp.getService().getUrl();if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw new Error('Set PROFILE_WEB_APP_URL to the deployed web app /exec URL');
   const env=p.getProperties();const me=profileTelegram_(env,'getMe',{});if(me.username!=='itmoguessr_profile_bot')throw new Error('Unexpected bot');
   profileTelegram_(env,'getChat',{chat_id:String(env.ADMIN_IDS).split(/[,\s]+/).find(Boolean)});
-  const member=profileTelegram_(env,'getChatMember',{chat_id:env.REGISTRATION_INFO_CHAT,user_id:me.id});if(!['administrator','creator'].includes(member.status))throw new Error('Добавь Profile администратором общего чата.');
+  let chatReady=false;
+  try{const member=profileTelegram_(env,'getChatMember',{chat_id:env.REGISTRATION_INFO_CHAT,user_id:me.id});chatReady=['administrator','creator'].includes(member.status);}catch(error){if(!/^Telegram HTTP (400|403)$/.test(error.message))throw error;}
+  p.setProperty('PROFILE_CHAT_READY',String(chatReady));
   profileTelegram_(env,'setMyCommands',{commands:[{command:'register',description:'Регистрация в клубе'},{command:'info',description:'Информация об участнике'},{command:'cancel',description:'Отменить незавершённую анкету'},{command:'privacy',description:'Условия обработки анкеты'}]});
   profileTelegram_(env,'setWebhook',{url:url+'?key='+encodeURIComponent(env.WEBHOOK_SECRET),max_connections:1,drop_pending_updates:false,allowed_updates:['message','callback_query']});
   p.setProperty('PROFILE_ACTIVE','true');if(!ScriptApp.getProjectTriggers().some(x=>x.getHandlerFunction()==='profileMaintenance'))ScriptApp.newTrigger('profileMaintenance').timeBased().everyHours(1).create();
-  verifyProfile();
+  verifyProfile();if(!chatReady)console.log('Регистрация и API включены. Для /info и приветствий добавь @itmoguessr_profile_bot администратором общего чата и повтори activateProfile.');
 }
 function profileMaintenance(){if(PropertiesService.getScriptProperties().getProperty('PROFILE_ACTIVE')!=='true')return;withProfile_(r=>{registrationMaintenance(r.env,profileTelegram_);r.env.REGISTRATION_DB.prepare('DELETE FROM profile_updates WHERE updated<?').bind(Math.floor(Date.now()/1000)-604800).run();});}
-function verifyProfile(){withProfile_(r=>{const me=profileTelegram_(r.env,'getMe',{}),hook=profileTelegram_(r.env,'getWebhookInfo',{});console.log(JSON.stringify({username:me.username,active:r.env.PROFILE_ACTIVE==='true',registrations:r.sqlite.exec('SELECT COUNT(*) FROM registrations')[0].values[0][0],pendingUpdates:hook.pending_update_count,lastError:hook.last_error_message||null}));});}
+function verifyProfile(){withProfile_(r=>{const me=profileTelegram_(r.env,'getMe',{}),hook=profileTelegram_(r.env,'getWebhookInfo',{});console.log(JSON.stringify({username:me.username,active:r.env.PROFILE_ACTIVE==='true',chatReady:r.env.PROFILE_CHAT_READY==='true',registrations:r.sqlite.exec('SELECT COUNT(*) FROM registrations')[0].values[0][0],pendingUpdates:hook.pending_update_count,lastError:hook.last_error_message||null}));});}
 function doGet(){const p=PropertiesService.getScriptProperties();return ContentService.createTextOutput(JSON.stringify({service:'itmoguessr-profile',ready:Boolean(p.getProperty('REGISTRATION_FILE_ID')),active:p.getProperty('PROFILE_ACTIVE')==='true'})).setMimeType(ContentService.MimeType.JSON);}
 function doPost(event){
   let body;try{body=JSON.parse(event.postData.contents);}catch(_){throw new Error('Invalid request');}

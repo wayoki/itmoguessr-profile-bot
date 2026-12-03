@@ -57,11 +57,12 @@ test('editor activation uses the configured production deployment and rejects a 
  const production='https://script.google.com/macros/s/test-deployment/exec';
  const props=new Map([['IMPORT_COMPLETE','true'],['ADMIN_IDS','1'],['REGISTRATION_INFO_CHAT','-10010'],['WEBHOOK_SECRET','test-secret']]);
  const calls=[];
- const context=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>props.set(k,v)})},ScriptApp:{getService:()=>({getUrl:()=>production.replace('/exec','/dev')}),getProjectTriggers:()=>[{getHandlerFunction:()=> 'profileMaintenance'}]},testCalls:calls});
- vm.runInContext(readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8')+"\nprofileTelegram_=(env,method,body)=>{testCalls.push({method,body});return method==='getMe'?{username:'itmoguessr_profile_bot',id:10}:method==='getChatMember'?{status:'administrator'}:{}};verifyProfile=()=>{};",context);
+ const context=vm.createContext({console:{log:()=>{}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>props.set(k,v)})},ScriptApp:{getService:()=>({getUrl:()=>production.replace('/exec','/dev')}),getProjectTriggers:()=>[{getHandlerFunction:()=> 'profileMaintenance'}]},testCalls:calls,groupMissing:false});
+ vm.runInContext(readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8')+"\nprofileTelegram_=(env,method,body)=>{testCalls.push({method,body});if(method==='getChatMember'&&groupMissing)throw Error('Telegram HTTP 400');return method==='getMe'?{username:'itmoguessr_profile_bot',id:10}:method==='getChatMember'?{status:'administrator'}:{}};verifyProfile=()=>{};",context);
  assert.throws(()=>context.activateProfile(),/PROFILE_WEB_APP_URL/);assert.equal(calls.length,0);
  props.set('PROFILE_WEB_APP_URL',production);context.activateProfile();
- assert.equal(calls.find(x=>x.method==='setWebhook').body.url,production+'?key=test-secret');assert.equal(props.get('PROFILE_ACTIVE'),'true');
+ assert.equal(calls.find(x=>x.method==='setWebhook').body.url,production+'?key=test-secret');assert.equal(props.get('PROFILE_ACTIVE'),'true');assert.equal(props.get('PROFILE_CHAT_READY'),'true');
+ context.groupMissing=true;context.activateProfile();assert.equal(props.get('PROFILE_ACTIVE'),'true');assert.equal(props.get('PROFILE_CHAT_READY'),'false');
 });
 test('one-use migration preserves statuses and fields while removing old bot message and file IDs',async()=>{
  const SQL=await initSqlJs(),source=new SQL.Database();source.run(schema);
