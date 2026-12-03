@@ -1,0 +1,9 @@
+{
+  "script_id": "1uGLY_F2wUZE_Rcm8SB8p4NprT1mvRgry5qKm7KUfD70TO9D450utGbQm",
+  "status": "awaiting_token",
+  "source_commit": "ef8a4b323e4bd9bf991d0e7278f5bb1fa92a84a8",
+  "source_sha256": "dcda2cba8d870a95aece418760a60dfcdd2167363685848bb3301a9e447b0f1b",
+  "game_source_commit": "11848084835cfbc805401c653d8dedfe203a4a24",
+  "webhook_active": false,
+  "registration_transfer_complete": false
+}
