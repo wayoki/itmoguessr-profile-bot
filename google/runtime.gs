@@ -57,11 +57,11 @@ function withProfile_(action){
 function profilePublishMembership_(sqlite,env){
   const p=PropertiesService.getScriptProperties(),old=p.getProperties(),next={},changes={};
   // Only consented group-card fields enter the read index; private application fields stay in SQLite.
-  const rows=sqlite.exec('SELECT user,status,submitted_at,public_profile,username,name,faculty,course,academic_year,elo FROM registrations')[0]?.values||[];
-  for(const [user,status,submitted,isPublic,username,name,faculty,course,year,elo]of rows){
+  const rows=sqlite.exec('SELECT user,status,submitted_at,public_profile,username,name,faculty,course,academic_year,elo,is_itmo FROM registrations')[0]?.values||[];
+  for(const [user,status,submitted,isPublic,username,name,faculty,course,year,elo,is_itmo]of rows){
     const expires=env.REGISTRATION_RETENTION_POLICY==='until_withdrawal'||status==='draft'?0:Number(submitted||0)+Number(env.REGISTRATION_RETENTION_DAYS)*86400;
     next['membership:'+user]=JSON.stringify({status,expires});
-    if(isPublic===1&&['submitted','approved'].includes(status)&&regUsername(username))next['public-profile:'+regUsername(username)]=JSON.stringify({user,username:regUsername(username),name,faculty,course,academic_year:year,elo,expires});
+    if(isPublic===1&&['submitted','approved'].includes(status)&&regUsername(username))next['public-profile:'+regUsername(username)]=JSON.stringify({user,username:regUsername(username),name,is_itmo,faculty,course,academic_year:year,elo,expires});
   }
   for(const [key,value]of Object.entries(next))if(old[key]!==value)changes[key]=value;
   p.setProperty('PUBLIC_PROFILE_INDEX_READY','false');
@@ -99,13 +99,14 @@ function profileInfoReply_(env,message){
   const course=row.course!=null&&Number.isInteger(row.academic_year)?advancedCourse(row.course,row.academic_year):row.course;
   return registrationInfoCard({...row,course},member.user);
 }
-function profileFastInfo_(env,update){
+function profileFastInfo_(env,update,enteredAt=Date.now()){
   const p=PropertiesService.getScriptProperties();let seen;try{seen=JSON.parse(p.getProperty('PROFILE_INFO_UPDATES')||'[]');}catch(_){seen=[];}
   if(seen.includes(update.update_id))return;
-  const started=Date.now(),response=profileInfoReply_(env,update.message);
+  const started=Date.now(),response=profileInfoReply_(env,update.message),lookupMs=Date.now()-started,sendStarted=Date.now();
   if(response)profileTelegram_(env,'sendMessage',{chat_id:update.message.chat.id,...registrationReplyTo(update.message),...response});
-  p.setProperties({PROFILE_INFO_UPDATES:JSON.stringify([...seen,update.update_id].slice(-64)),PROFILE_INFO_LAST_MS:String(Date.now()-started)});
-  console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,update_age_ms:Number.isFinite(update.message.date)?Math.max(0,Date.now()-update.message.date*1000):null}));
+  const trace={route:'info',handler_ms:Date.now()-enteredAt,lookup_ms:lookupMs,send_ms:Date.now()-sendStarted,received_age_ms:Number.isFinite(update.message.date)?Math.max(0,enteredAt-update.message.date*1000):null,total_age_ms:Number.isFinite(update.message.date)?Math.max(0,Date.now()-update.message.date*1000):null,completed_at:new Date().toISOString()};
+  p.setProperties({PROFILE_INFO_UPDATES:JSON.stringify([...seen,update.update_id].slice(-64)),PROFILE_INFO_LAST_MS:String(Date.now()-started),PROFILE_INFO_LAST_TRACE:JSON.stringify(trace)});
+  console.log(JSON.stringify(trace));
 }
 function benchmarkProfileInfo(){
   const env=PropertiesService.getScriptProperties().getProperties(),key=Object.keys(env).find(x=>x.startsWith('public-profile:')&&JSON.parse(env[x]).username);
@@ -159,6 +160,7 @@ function profileMaintenance(){if(PropertiesService.getScriptProperties().getProp
 function verifyProfile(){withProfile_(r=>{const me=profileTelegram_(r.env,'getMe',{}),hook=profileTelegram_(r.env,'getWebhookInfo',{});console.log(JSON.stringify({username:me.username,active:r.env.PROFILE_ACTIVE==='true',chatReady:r.env.PROFILE_CHAT_READY==='true',registrations:r.sqlite.exec('SELECT COUNT(*) FROM registrations')[0].values[0][0],pendingUpdates:hook.pending_update_count,lastError:hook.last_error_message||null}));});}
 function doGet(){const p=PropertiesService.getScriptProperties();return ContentService.createTextOutput(JSON.stringify({service:'itmoguessr-profile',ready:Boolean(p.getProperty('REGISTRATION_FILE_ID')),active:p.getProperty('PROFILE_ACTIVE')==='true'})).setMimeType(ContentService.MimeType.JSON);}
 function doPost(event){
+  const enteredAt=Date.now();
   let body;try{body=JSON.parse(event.postData.contents);}catch(_){throw new Error('Invalid request');}
   if(body.action==='import-profile')return ContentService.createTextOutput(JSON.stringify(importProfile_(body))).setMimeType(ContentService.MimeType.JSON);
   if(body.action==='membership')return ContentService.createTextOutput(JSON.stringify(profileMembership_(body))).setMimeType(ContentService.MimeType.JSON);
@@ -166,7 +168,7 @@ function doPost(event){
   if(!Number.isSafeInteger(body.update_id))throw new Error('Invalid update');
   const env=p.getProperties(),route=profileUpdateRoute_(env,body);
   if(route==='ignore')return HtmlService.createHtmlOutput('OK');
-  if(route==='info'){profileFastInfo_(env,body);return HtmlService.createHtmlOutput('OK');}
+  if(route==='info'){profileFastInfo_(env,body,enteredAt);return HtmlService.createHtmlOutput('OK');}
   return withProfile_(r=>{
     if(r.env.REGISTRATION_DB.prepare('SELECT 1 FROM profile_updates WHERE id=?').bind(body.update_id).first())return HtmlService.createHtmlOutput('OK');
     const response=profileUpdate(r.env,body,profileTelegram_);if(response){const payload={...response},method=payload.method;delete payload.method;profileTelegram_(r.env,method,payload);}

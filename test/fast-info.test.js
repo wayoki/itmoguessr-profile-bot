@@ -57,12 +57,16 @@ test('public projection excludes draft/hidden/private data and removes stale use
  sql.run('UPDATE registrations SET public_profile=0 WHERE user=4');
  const f=fixture();f.context.profilePublishMembership_(sql,Object.fromEntries(f.properties));
  const projected=JSON.parse(f.properties.get('public-profile:test_user'));
- assert.deepEqual(Object.keys(projected).sort(),['academic_year','course','elo','expires','faculty','name','user','username']);
+ assert.deepEqual(Object.keys(projected).sort(),['academic_year','course','elo','expires','faculty','is_itmo','name','user','username']);
  assert.ok(!JSON.stringify(projected).includes('000002'));assert.ok(!JSON.stringify(projected).includes('private-screenshot'));
  assert.equal(f.properties.has('public-profile:draft_user'),false);assert.equal(f.properties.has('public-profile:hidden_user'),false);
  sql.run("UPDATE registrations SET username='new_user' WHERE user=2");f.context.profilePublishMembership_(sql,Object.fromEntries(f.properties));
  assert.equal(f.properties.has('public-profile:test_user'),false);assert.equal(f.properties.has('public-profile:new_user'),true);
  sql.run('DELETE FROM registrations WHERE user=2');f.context.profilePublishMembership_(sql,Object.fromEntries(f.properties));assert.equal(f.properties.has('public-profile:new_user'),false);sql.close();
+});
+test('guest info omits faculty and course completely, including stale academic values',()=>{
+ const f=fixture();f.properties.set('public-profile:test_user',JSON.stringify({...f.card,is_itmo:0}));f.post('/info @test_user');
+ const text=f.calls.at(-1).body.text;assert.match(text,/Имя: Аня/);assert.match(text,/ELO: 1000/);assert.ok(!text.includes('Факультет:'));assert.ok(!text.includes('Курс:'));
 });
 test('entrypoint acknowledges irrelevant group messages before loading any remote code',()=>{
  const context=vm.createContext({HtmlService:{createHtmlOutput:s=>({body:s})}});

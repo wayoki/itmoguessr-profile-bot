@@ -109,10 +109,10 @@ export async function registrationGreeting(env, message, send) {
       const saved = await rq(env, `INSERT OR IGNORE INTO registration_welcomes(chat,message,user,created,status)
         VALUES(?,?,?,?,'sending')`, message.chat.id, message.message_id, member.id, regNow()).run();
       if (!regChanges(saved)) continue;
-      const row = await rq(env, `SELECT name,faculty,course,elo FROM registrations
+      const row = await rq(env, `SELECT name,is_itmo,faculty,course,elo FROM registrations
         WHERE user=? AND public_profile=1 AND status IN ('submitted','approved')`, member.id).first();
       const label = [member.first_name, member.last_name].filter(Boolean).join(' ').trim() || member.username || 'новый участник';
-      const info = row ? `\n\nИнформация:\nИмя: ${regHtml(row.name)}\nФакультет: ${regHtml(row.faculty ?? '—')}\nКурс: ${regHtml(row.course ?? '—')}\nЭло: ${row.elo ?? '—'}` : '';
+      const info = row ? '\n\nИнформация:\n' + [`Имя: ${regHtml(row.name)}`, ...registrationAcademicLines(row), `Эло: ${row.elo ?? '—'}`].join('\n') : '';
       let state = 'sent';
       try {
         await send(env, 'sendMessage', { chat_id: message.chat.id, parse_mode: 'HTML',
@@ -158,7 +158,11 @@ export function registrationReplyTo(message) {
 export function registrationInfoCard(row, telegramUser) {
   const nick = [telegramUser?.first_name, telegramUser?.last_name].filter(Boolean).join(' ').trim() || row.name || row.username;
   return { parse_mode: 'HTML', link_preview_options: { is_disabled: true },
-    text: `<a href="tg://user?id=${row.user}">${regHtml(nick)}</a>\nИмя: ${regHtml(row.name ?? '—')}\nФакультет: ${regHtml(row.faculty ?? '—')}\nКурс: ${regHtml(row.course ?? '—')}\nELO: ${regHtml(row.elo ?? '—')}` };
+    text: [`<a href="tg://user?id=${row.user}">${regHtml(nick)}</a>`, `Имя: ${regHtml(row.name ?? '—')}`, ...registrationAcademicLines(row), `ELO: ${regHtml(row.elo ?? '—')}`].join('\n') };
+}
+function registrationAcademicLines(row) {
+  return row.is_itmo === 0 || (row.is_itmo == null && row.faculty == null && row.course == null) ? []
+    : [`Факультет: ${regHtml(row.faculty ?? '—')}`, `Курс: ${regHtml(row.course ?? '—')}`];
 }
 async function registrationInfo(env, message, args, send) {
   const inClub = registrationClubChat(env, message.chat);
@@ -167,7 +171,7 @@ async function registrationInfo(env, message, args, send) {
   if (!match) return { text: 'Использование: /info @username' };
   await syncRegistrationUsername(env, message.from);
   // Select public columns explicitly. ISU, screenshot, consent and moderation data never enter a group response.
-  const row = await rq(env, `SELECT user,username,name,faculty,course,elo FROM registrations
+  const row = await rq(env, `SELECT user,username,name,is_itmo,faculty,course,elo FROM registrations
     WHERE username=? AND public_profile=1 AND status IN ('submitted','approved')`, match[1].toLowerCase()).first();
   if (!row) return { text: 'Информация об участнике не найдена.' };
   let member;
