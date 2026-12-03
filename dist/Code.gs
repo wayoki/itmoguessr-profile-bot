@@ -706,7 +706,7 @@ function profileDrive_(method,path,body,mime){
   const options={method,muteHttpExceptions:true,headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()}};
   if(body!==undefined){options.payload=mime==='application/json'?JSON.stringify(body):body;options.contentType=mime||'text/plain';}
   let r;try{r=UrlFetchApp.fetch('https://www.googleapis.com/'+path,options);}catch(_){throw new Error('Private storage unavailable');}
-  if(r.getResponseCode()<200||r.getResponseCode()>=300)throw new Error('Private storage HTTP '+r.getResponseCode());return r;
+  if(r.getResponseCode()<200||r.getResponseCode()>=300){let reason='unknown';try{const e=JSON.parse(r.getContentText()).error;const value=e.errors?.[0]?.reason||e.status;if(/^[A-Za-z_]+$/.test(value||''))reason=value;}catch(_){}throw new Error('Private storage HTTP '+r.getResponseCode()+' ('+reason+')');}return r;
 }
 function profileRead_(id){return profileDrive_('get','drive/v3/files/'+encodeURIComponent(id)+'?alt=media').getContentText();}
 function profileWrite_(id,text){profileDrive_('patch','upload/drive/v3/files/'+encodeURIComponent(id)+'?uploadType=media',text);}

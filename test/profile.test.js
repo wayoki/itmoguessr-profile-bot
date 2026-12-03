@@ -48,6 +48,11 @@ test('registration cancellation removes only an unfinished draft',async()=>{
 test('generated Apps Script contains no game runtime or upload-session query',()=>{
  const code=readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8');assert.ok(!code.includes('location_upload_sessions'));assert.ok(!code.includes('function googleRuntime_'));new vm.Script(code);
 });
+test('storage failures expose only the Google reason, without response bodies or credentials',()=>{
+ const context=vm.createContext({ScriptApp:{getOAuthToken:()=> 'private-oauth'},UrlFetchApp:{fetch:()=>({getResponseCode:()=>403,getContentText:()=>JSON.stringify({error:{errors:[{reason:'storageQuotaExceeded'}],message:'private-user-data'}})})}});
+ vm.runInContext(readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8'),context);
+ assert.throws(()=>context.profileDrive_('get','drive/v3/files/test'),/^Error: Private storage HTTP 403 \(storageQuotaExceeded\)$/);
+});
 test('one-use migration preserves statuses and fields while removing old bot message and file IDs',async()=>{
  const SQL=await initSqlJs(),source=new SQL.Database();source.run(schema);
  source.run("INSERT INTO registrations(user,id,isu,name,status,step,last_message,created,updated,screenshot_file_id,screenshot_message,admin_photo,admin_card,screenshot_at) VALUES(2,'student','000002','Аня','submitted','done',900,1,1,'old-bot-photo',901,902,902,1)");
