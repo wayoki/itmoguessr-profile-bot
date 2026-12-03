@@ -53,6 +53,16 @@ test('storage failures expose only the Google reason, without response bodies or
  vm.runInContext(readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8'),context);
  assert.throws(()=>context.profileDrive_('get','drive/v3/files/test'),/^Error: Private storage HTTP 403 \(storageQuotaExceeded\)$/);
 });
+test('editor activation uses the configured production deployment and rejects a dev URL',()=>{
+ const production='https://script.google.com/macros/s/test-deployment/exec';
+ const props=new Map([['IMPORT_COMPLETE','true'],['ADMIN_IDS','1'],['REGISTRATION_INFO_CHAT','-10010'],['WEBHOOK_SECRET','test-secret']]);
+ const calls=[];
+ const context=vm.createContext({PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>props.set(k,v)})},ScriptApp:{getService:()=>({getUrl:()=>production.replace('/exec','/dev')}),getProjectTriggers:()=>[{getHandlerFunction:()=> 'profileMaintenance'}]},testCalls:calls});
+ vm.runInContext(readFileSync(new URL('../dist/Code.gs',import.meta.url),'utf8')+"\nprofileTelegram_=(env,method,body)=>{testCalls.push({method,body});return method==='getMe'?{username:'itmoguessr_profile_bot',id:10}:method==='getChatMember'?{status:'administrator'}:{}};verifyProfile=()=>{};",context);
+ assert.throws(()=>context.activateProfile(),/PROFILE_WEB_APP_URL/);assert.equal(calls.length,0);
+ props.set('PROFILE_WEB_APP_URL',production);context.activateProfile();
+ assert.equal(calls.find(x=>x.method==='setWebhook').body.url,production+'?key=test-secret');assert.equal(props.get('PROFILE_ACTIVE'),'true');
+});
 test('one-use migration preserves statuses and fields while removing old bot message and file IDs',async()=>{
  const SQL=await initSqlJs(),source=new SQL.Database();source.run(schema);
  source.run("INSERT INTO registrations(user,id,isu,name,status,step,last_message,created,updated,screenshot_file_id,screenshot_message,admin_photo,admin_card,screenshot_at) VALUES(2,'student','000002','Аня','submitted','done',900,1,1,'old-bot-photo',901,902,902,1)");

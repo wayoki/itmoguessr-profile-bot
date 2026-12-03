@@ -794,7 +794,7 @@ function importProfile_(body){
 }
 function activateProfile(){
   const p=PropertiesService.getScriptProperties();if(p.getProperty('IMPORT_COMPLETE')!=='true')throw new Error('Transfer registrations before activation');
-  const url=ScriptApp.getService().getUrl();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url))throw new Error('Deploy the web app first');
+  const url=p.getProperty('PROFILE_WEB_APP_URL')||ScriptApp.getService().getUrl();if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw new Error('Set PROFILE_WEB_APP_URL to the deployed web app /exec URL');
   const env=p.getProperties();const me=profileTelegram_(env,'getMe',{});if(me.username!=='itmoguessr_profile_bot')throw new Error('Unexpected bot');
   profileTelegram_(env,'getChat',{chat_id:String(env.ADMIN_IDS).split(/[,\s]+/).find(Boolean)});
   const member=profileTelegram_(env,'getChatMember',{chat_id:env.REGISTRATION_INFO_CHAT,user_id:me.id});if(!['administrator','creator'].includes(member.status))throw new Error('Добавь Profile администратором общего чата.');
