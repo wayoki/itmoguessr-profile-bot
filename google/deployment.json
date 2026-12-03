@@ -1,12 +1,23 @@
 {
   "script_id": "1uGLY_F2wUZE_Rcm8SB8p4NprT1mvRgry5qKm7KUfD70TO9D450utGbQm",
-  "status": "blocked_storage_quota",
-  "source_commit": "d0675f13f407070fff9ac3710fbd245b3c16b9e2",
-  "source_sha256": "b2aecf7ac21c0b917c6c2874e4257690b541569fb43a28a00d232a35418b8fe9",
-  "game_source_commit": "11848084835cfbc805401c653d8dedfe203a4a24",
-  "webhook_active": false,
-  "registration_transfer_complete": false,
+  "status": "live",
+  "role": "profile",
+  "source_commit": "d4046b845b9e3b2f4eb9e886459e75673f467569",
+  "source_sha256": "f9ec2f4fd43bd829eb04eb3aac91a114bb970470d38e55ad76da0ac086c81a7f",
+  "webapp_url": "https://script.google.com/macros/s/AKfycbxrHL9hjJ6Q58Y75B_rWg02ls4XK0Vo8CohiR2kzZyIw2PEx2WJN3YFGDjQE7C6bMyX/exec",
+  "google_deployment_version": 5,
+  "webhook_active": true,
+  "group_admin_verified": true,
+  "registration_transfer_complete": true,
+  "migrated_registrations": 10,
   "authorization_verified": true,
   "bot_token_verified": true,
-  "storage_error": "storageQuotaExceeded"
+  "membership_api_verified": {
+    "approved": true,
+    "unregistered": true
+  },
+  "pending_updates": 0,
+  "webhook_last_error": null,
+  "verified_at": "2026-12-03T21:03:40+03:00",
+  "game_source_commit": "79fbeca8479e23d3080020a535604be5cab1f510"
 }
