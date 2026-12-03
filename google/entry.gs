@@ -1,6 +1,6 @@
 // Legacy loader. Production now deploys dist/Code.gs directly, without remote code fetches.
-const PROFILE_CODE_COMMIT = '0ac5103dda85145ef429090af42169092f4ad266';
-const PROFILE_CODE_SHA = '1cf9210b7882dc5a782da4c9c7384dc2065c9d6439ceef86ade2f000c1b47985';
+const PROFILE_CODE_COMMIT = '170b65d7c64af540835e16616e1ebd150bdf993a';
+const PROFILE_CODE_SHA = 'dde60482102b912c859110844192abedb056757aebf3441e2da8184e06bd8824';
 function runProfile_(name, event) {
   const cache=CacheService.getScriptCache(),key='profile-code:'+PROFILE_CODE_COMMIT;
   let source=cache.get(key);
