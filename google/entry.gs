@@ -9,12 +9,20 @@ function runProfile_(name, event) {
     if(digest(source)!==PROFILE_CODE_SHA)throw new Error('Profile source integrity check failed');
     try{cache.put(key,source,21600);}catch(_){}
   }
-  const handlers=eval('(function(){'+source+'\nreturn {initializeProfile,activateProfile,profileMaintenance,verifyProfile,doGet,doPost};})()');
+  const handlers=eval('(function(){'+source+'\nreturn {initializeProfile,activateProfile,profileMaintenance,verifyProfile,rebuildProfileReadIndexes,benchmarkProfileInfo,doGet,doPost};})()');
   return handlers[name](event);
 }
 function initializeProfile(){return runProfile_('initializeProfile');}
 function activateProfile(){return runProfile_('activateProfile');}
 function profileMaintenance(){return runProfile_('profileMaintenance');}
 function verifyProfile(){return runProfile_('verifyProfile');}
+function rebuildProfileReadIndexes(){return runProfile_('rebuildProfileReadIndexes');}
+function benchmarkProfileInfo(){return runProfile_('benchmarkProfileInfo');}
 function doGet(e){return runProfile_('doGet',e);}
-function doPost(e){return runProfile_('doPost',e);}
+function doPost(e){
+  // Ordinary group chat never needs to load the registration runtime or its database.
+  let update;try{update=JSON.parse(e.postData.contents);}catch(_){return runProfile_('doPost',e);}
+  const m=update.message;
+  if(m&&['group','supergroup','channel'].includes(m.chat?.type)&&!m.new_chat_members?.some(x=>!x.is_bot)&&!/^\/info(?:@itmoguessr_profile_bot)?(?:\s|$)/i.test((m.text||'').trim()))return HtmlService.createHtmlOutput('OK');
+  return runProfile_('doPost',e);
+}

@@ -56,12 +56,61 @@ function withProfile_(action){
 }
 function profilePublishMembership_(sqlite,env){
   const p=PropertiesService.getScriptProperties(),old=p.getProperties(),next={},changes={};
-  const rows=sqlite.exec('SELECT user,status,submitted_at FROM registrations')[0]?.values||[];
-  for(const [user,status,submitted]of rows){const expires=env.REGISTRATION_RETENTION_POLICY==='until_withdrawal'||status==='draft'?0:Number(submitted||0)+Number(env.REGISTRATION_RETENTION_DAYS)*86400;next['membership:'+user]=JSON.stringify({status,expires});}
+  // Only consented group-card fields enter the read index; private application fields stay in SQLite.
+  const rows=sqlite.exec('SELECT user,status,submitted_at,public_profile,username,name,faculty,course,academic_year,elo FROM registrations')[0]?.values||[];
+  for(const [user,status,submitted,isPublic,username,name,faculty,course,year,elo]of rows){
+    const expires=env.REGISTRATION_RETENTION_POLICY==='until_withdrawal'||status==='draft'?0:Number(submitted||0)+Number(env.REGISTRATION_RETENTION_DAYS)*86400;
+    next['membership:'+user]=JSON.stringify({status,expires});
+    if(isPublic===1&&['submitted','approved'].includes(status)&&regUsername(username))next['public-profile:'+regUsername(username)]=JSON.stringify({user,username:regUsername(username),name,faculty,course,academic_year:year,elo,expires});
+  }
   for(const [key,value]of Object.entries(next))if(old[key]!==value)changes[key]=value;
+  p.setProperty('PUBLIC_PROFILE_INDEX_READY','false');
   if(Object.keys(changes).length)p.setProperties(changes);
-  for(const key of Object.keys(old))if(key.startsWith('membership:')&&!Object.hasOwn(next,key))p.deleteProperty(key);
+  for(const key of Object.keys(old))if((key.startsWith('membership:')||key.startsWith('public-profile:'))&&!Object.hasOwn(next,key))p.deleteProperty(key);
   p.setProperty('MEMBERSHIP_INDEX_READY','true');
+  p.setProperty('PUBLIC_PROFILE_INDEX_READY','true');
+}
+function rebuildProfileReadIndexes(){withProfile_(r=>profilePublishMembership_(r.sqlite,r.env));console.log('Public profile and membership read indexes rebuilt.');}
+function profileUpdateRoute_(env,update){
+  if(update.callback_query)return /^(reg_course|reg_approve):/.test(update.callback_query.data||'')?'database':'ignore';
+  const m=update.message;if(!m?.chat||!Number.isSafeInteger(m.from?.id))return 'ignore';
+  const raw=(m.text||'').trim().split(/\s+/)[0],command=raw.startsWith('/')?raw.split('@')[0].toLowerCase():'';
+  if(command&&raw.includes('@')&&raw.split('@')[1].toLowerCase()!==(env.PROFILE_BOT_USERNAME||'itmoguessr_profile_bot').toLowerCase())return 'ignore';
+  if(m.chat.type!=='private'){
+    if(!registrationClubChat(env,m.chat))return 'ignore';
+    if(m.new_chat_members?.some(x=>!x.is_bot))return 'database';
+    return command==='/info'?'info':'ignore';
+  }
+  return command==='/info'?'info':'database';
+}
+function profileInfoReply_(env,message){
+  if(!registrationClubChat(env,message.chat))return {text:'Команда /info доступна в общем чате клуба.'};
+  if(!registrationConfigured(env))return null;
+  const args=(message.text||'').trim().split(/\s+/).slice(1).join(' '),match=/^@([a-z0-9_]{1,32})$/i.exec(args);
+  if(!match)return {text:'Использование: /info @username'};
+  if(env.PUBLIC_PROFILE_INDEX_READY!=='true')return {text:'Справочник профилей обновляется. Повтори /info чуть позже.'};
+  let row;try{row=JSON.parse(env['public-profile:'+match[1].toLowerCase()]||'null');}catch(_){row=null;}
+  if(!row||(row.expires&&row.expires<=Math.floor(Date.now()/1000)))return {text:'Информация об участнике не найдена.'};
+  try{
+    const member=profileTelegram_(env,'getChatMember',{chat_id:message.chat.id,user_id:row.user});
+    if(!member?.user||member.user.id!==row.user||regUsername(member.user.username)!==row.username||!['creator','administrator','member','restricted'].includes(member.status)||(member.status==='restricted'&&!member.is_member))return {text:'Не удалось подтвердить актуальный профиль.'};
+  }catch(_){return {text:'Не удалось подтвердить профиль в Telegram. Попробуй позже.'};}
+  const course=row.course!=null&&Number.isInteger(row.academic_year)?advancedCourse(row.course,row.academic_year):row.course;
+  return {text:`@${row.username}\nИмя: ${row.name}\nФакультет: ${row.faculty??'—'}\nКурс: ${course??'—'}\nELO: ${row.elo??'—'}`};
+}
+function profileFastInfo_(env,update){
+  const p=PropertiesService.getScriptProperties();let seen;try{seen=JSON.parse(p.getProperty('PROFILE_INFO_UPDATES')||'[]');}catch(_){seen=[];}
+  if(seen.includes(update.update_id))return;
+  const started=Date.now(),response=profileInfoReply_(env,update.message);
+  if(response)profileTelegram_(env,'sendMessage',{chat_id:update.message.chat.id,...response});
+  p.setProperties({PROFILE_INFO_UPDATES:JSON.stringify([...seen,update.update_id].slice(-64)),PROFILE_INFO_LAST_MS:String(Date.now()-started)});
+  console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,update_age_ms:Number.isFinite(update.message.date)?Math.max(0,Date.now()-update.message.date*1000):null}));
+}
+function benchmarkProfileInfo(){
+  const env=PropertiesService.getScriptProperties().getProperties(),key=Object.keys(env).find(x=>x.startsWith('public-profile:')&&JSON.parse(env[x]).username);
+  if(!key)throw new Error('Public profile index is empty');
+  const row=JSON.parse(env[key]),started=Date.now(),response=profileInfoReply_(env,{chat:{id:env.REGISTRATION_INFO_CHAT,type:'supergroup'},text:'/info @'+row.username});
+  console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,profileFound:Boolean(response?.text?.startsWith('@')),databaseOpened:false}));
 }
 function profileMembership_(body){
   const p=PropertiesService.getScriptProperties();
@@ -113,8 +162,11 @@ function doPost(event){
   if(body.action==='import-profile')return ContentService.createTextOutput(JSON.stringify(importProfile_(body))).setMimeType(ContentService.MimeType.JSON);
   if(body.action==='membership')return ContentService.createTextOutput(JSON.stringify(profileMembership_(body))).setMimeType(ContentService.MimeType.JSON);
   const p=PropertiesService.getScriptProperties();if(p.getProperty('PROFILE_ACTIVE')!=='true'||!profileEqual_(event.parameter?.key,p.getProperty('WEBHOOK_SECRET')))throw new Error('Forbidden');
+  if(!Number.isSafeInteger(body.update_id))throw new Error('Invalid update');
+  const env=p.getProperties(),route=profileUpdateRoute_(env,body);
+  if(route==='ignore')return HtmlService.createHtmlOutput('OK');
+  if(route==='info'){profileFastInfo_(env,body);return HtmlService.createHtmlOutput('OK');}
   return withProfile_(r=>{
-    if(!Number.isSafeInteger(body.update_id))throw new Error('Invalid update');
     if(r.env.REGISTRATION_DB.prepare('SELECT 1 FROM profile_updates WHERE id=?').bind(body.update_id).first())return HtmlService.createHtmlOutput('OK');
     const response=profileUpdate(r.env,body,profileTelegram_);if(response){const payload={...response},method=payload.method;delete payload.method;profileTelegram_(r.env,method,payload);}
     r.env.REGISTRATION_DB.prepare('INSERT INTO profile_updates VALUES(?,?)').bind(body.update_id,Math.floor(Date.now()/1000)).run();
