@@ -1,4 +1,4 @@
-import { registrationMessage, registrationCallback, registrationGreeting, registrationKeyboard } from './registration.js';
+import { registrationMessage, registrationCallback, registrationGreeting, registrationKeyboard, registrationReplyTo } from './registration.js';
 
 export const gameLink = 'https://t.me/itmoguessr_bot';
 export async function profileUpdate(env, update, send) {
@@ -18,6 +18,7 @@ export async function profileUpdate(env, update, send) {
   if (command === '/start') command = '/register';
   const response = await registrationMessage(env, message, command, tokens.join(' '), send);
   if (response) return {method:'sendMessage',chat_id:message.chat.id,...response,
+    ...(command === '/info' ? registrationReplyTo(message) : {}),
     ...(message.chat.type === 'private' ? {reply_markup:response.reply_markup || registrationKeyboard(response.text)} : {})};
   if (message.chat.type !== 'private') return null;
   return {method:'sendMessage',chat_id:message.chat.id,text:

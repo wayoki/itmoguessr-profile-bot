@@ -12,7 +12,7 @@ function fixture(){
  const context=vm.createContext({console:{log:()=>{}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k),getProperties:()=>Object.fromEntries(properties),setProperty:(k,v)=>properties.set(k,v),setProperties:values=>Object.entries(values).forEach(([k,v])=>properties.set(k,v)),deleteProperty:k=>properties.delete(k)})},Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(alg,s)=>Array.from(createHash('sha256').update(s).digest())},HtmlService:{createHtmlOutput:s=>({body:s})},UrlFetchApp:{fetch:(url,options)=>{
   assert.ok(url.startsWith('https://api.telegram.org/bottest-token/'),'Only Telegram may be queried, never Drive');
   const method=url.split('/').at(-1),body=JSON.parse(options.payload);calls.push({method,body});
-  const result=method==='getChatMember'?{user:{id:2,username:'test_user'},status:'member'}:{message_id:100};
+  const result=method==='getChatMember'?{user:{id:2,username:'test_user',first_name:'Тест <&>',last_name:'Ник'},status:'member'}:{message_id:100};
   return {getContentText:()=>JSON.stringify({ok:true,result})};
  }}});
  vm.runInContext(code+"\nwithProfile_=()=>{throw Error('Database must not open for info or chat noise')};",context);
@@ -25,6 +25,8 @@ test('/info reads only the public index, verifies Telegram identity and deduplic
  const f=fixture();assert.equal(f.post('/info@itmoguessr_profile_bot @Test_User').body,'OK');
  assert.deepEqual(f.calls.map(x=>x.method),['getChatMember','sendMessage']);
  const reply=f.calls[1].body;assert.equal(reply.chat_id,-10010);assert.match(reply.text,/Аня/);assert.match(reply.text,/ELO: 1000/);
+ assert.equal(reply.parse_mode,'HTML');assert.match(reply.text,/^<a href="tg:\/\/user\?id=2">Тест &lt;&amp;&gt; Ник<\/a>/);
+ assert.equal(reply.reply_parameters.message_id,10);assert.equal(reply.reply_parameters.allow_sending_without_reply,true);
  assert.equal(f.post('/info@itmoguessr_profile_bot @Test_User').body,'OK');assert.equal(f.calls.length,2);
 });
 test('ordinary group traffic and commands for other bots never open or write the database',()=>{
@@ -40,8 +42,14 @@ test('invalid, missing and expired public profiles never expose a card or requir
   ['/info @test_user',f=>f.properties.set('PUBLIC_PROFILE_INDEX_READY','false'),/обновляется/],
   ['/info @test_user',f=>f.properties.set('public-profile:test_user',JSON.stringify({...f.card,user:999})),/актуальный профиль/],
  ]){
-  const f=fixture();change(f);f.post(text);assert.match(f.calls.at(-1).body.text,expected);assert.ok(!f.calls.at(-1).body.text.includes('Аня'));
+  const f=fixture();change(f);f.post(text);assert.match(f.calls.at(-1).body.text,expected);assert.ok(!f.calls.at(-1).body.text.includes('Аня'));assert.equal(f.calls.at(-1).body.reply_parameters.message_id,10);
  }
+});
+test('info replies stay in the triggering forum topic and escape public application fields',()=>{
+ const f=fixture();f.properties.set('public-profile:test_user',JSON.stringify({...f.card,name:'Аня <b>текст</b>',faculty:'A&B'}));
+ f.post('/info @test_user',{message_thread_id:77});const reply=f.calls.at(-1).body;
+ assert.equal(reply.message_thread_id,77);assert.equal(reply.reply_parameters.message_id,10);
+ assert.ok(reply.text.includes('Имя: Аня &lt;b&gt;текст&lt;/b&gt;'));assert.ok(reply.text.includes('Факультет: A&amp;B'));
 });
 test('public projection excludes draft/hidden/private data and removes stale username and deleted profiles',async()=>{
  const SQL=await initSqlJs(),sql=new SQL.Database();sql.run(readFileSync(new URL('../registration.sql',import.meta.url),'utf8'));

@@ -91,18 +91,19 @@ function profileInfoReply_(env,message){
   if(env.PUBLIC_PROFILE_INDEX_READY!=='true')return {text:'Справочник профилей обновляется. Повтори /info чуть позже.'};
   let row;try{row=JSON.parse(env['public-profile:'+match[1].toLowerCase()]||'null');}catch(_){row=null;}
   if(!row||(row.expires&&row.expires<=Math.floor(Date.now()/1000)))return {text:'Информация об участнике не найдена.'};
+  let member;
   try{
-    const member=profileTelegram_(env,'getChatMember',{chat_id:message.chat.id,user_id:row.user});
+    member=profileTelegram_(env,'getChatMember',{chat_id:message.chat.id,user_id:row.user});
     if(!member?.user||member.user.id!==row.user||regUsername(member.user.username)!==row.username||!['creator','administrator','member','restricted'].includes(member.status)||(member.status==='restricted'&&!member.is_member))return {text:'Не удалось подтвердить актуальный профиль.'};
   }catch(_){return {text:'Не удалось подтвердить профиль в Telegram. Попробуй позже.'};}
   const course=row.course!=null&&Number.isInteger(row.academic_year)?advancedCourse(row.course,row.academic_year):row.course;
-  return {text:`@${row.username}\nИмя: ${row.name}\nФакультет: ${row.faculty??'—'}\nКурс: ${course??'—'}\nELO: ${row.elo??'—'}`};
+  return registrationInfoCard({...row,course},member.user);
 }
 function profileFastInfo_(env,update){
   const p=PropertiesService.getScriptProperties();let seen;try{seen=JSON.parse(p.getProperty('PROFILE_INFO_UPDATES')||'[]');}catch(_){seen=[];}
   if(seen.includes(update.update_id))return;
   const started=Date.now(),response=profileInfoReply_(env,update.message);
-  if(response)profileTelegram_(env,'sendMessage',{chat_id:update.message.chat.id,...response});
+  if(response)profileTelegram_(env,'sendMessage',{chat_id:update.message.chat.id,...registrationReplyTo(update.message),...response});
   p.setProperties({PROFILE_INFO_UPDATES:JSON.stringify([...seen,update.update_id].slice(-64)),PROFILE_INFO_LAST_MS:String(Date.now()-started)});
   console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,update_age_ms:Number.isFinite(update.message.date)?Math.max(0,Date.now()-update.message.date*1000):null}));
 }
@@ -110,7 +111,7 @@ function benchmarkProfileInfo(){
   const env=PropertiesService.getScriptProperties().getProperties(),key=Object.keys(env).find(x=>x.startsWith('public-profile:')&&JSON.parse(env[x]).username);
   if(!key)throw new Error('Public profile index is empty');
   const row=JSON.parse(env[key]),started=Date.now(),response=profileInfoReply_(env,{chat:{id:env.REGISTRATION_INFO_CHAT,type:'supergroup'},text:'/info @'+row.username});
-  console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,profileFound:Boolean(response?.text?.startsWith('@')),databaseOpened:false}));
+  console.log(JSON.stringify({route:'info',duration_ms:Date.now()-started,profileFound:response?.parse_mode==='HTML'&&Boolean(response.text.includes('tg://user?id=')),databaseOpened:false}));
 }
 function profileMembership_(body){
   const p=PropertiesService.getScriptProperties();

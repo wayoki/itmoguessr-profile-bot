@@ -36,6 +36,7 @@ test('game commands and map points redirect without opening any game database',a
 test('/info supports the new bot mention and excludes ISU and screenshot from group responses',async()=>{
  const f=fixture();await f.complete();const reply=await f.route(f.message('/info@itmoguessr_profile_bot @test_2',3,{chat:{id:-10010,type:'supergroup'}}));
  assert.match(reply.text,/ФИТИП/);assert.ok(!reply.text.includes('000002'));assert.ok(!reply.text.includes('new-profile-photo'));
+ assert.equal(reply.parse_mode,'HTML');assert.match(reply.text,/<a href="tg:\/\/user\?id=2">Аня<\/a>/);assert.ok(reply.reply_parameters.message_id>0);
  assert.equal(await f.route(f.message('/info@other_bot @test_2',3,{chat:{id:-10010,type:'supergroup'}})),null);
 });
 test('unavailable configuration fails closed for registration; game routing stays independent',async()=>{

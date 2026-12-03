@@ -147,6 +147,19 @@ export async function registrationInvite(env, user) {
   } catch { return '\n\nРегистрация временно недоступна. Игра — в @itmoguessr_bot.'; }
 }
 
+export function registrationReplyTo(message) {
+  return {
+    ...(Number.isSafeInteger(message.message_id) && message.message_id > 0
+      ? { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } } : {}),
+    ...(Number.isSafeInteger(message.message_thread_id) && message.message_thread_id > 0
+      ? { message_thread_id: message.message_thread_id } : {}),
+  };
+}
+export function registrationInfoCard(row, telegramUser) {
+  const nick = [telegramUser?.first_name, telegramUser?.last_name].filter(Boolean).join(' ').trim() || row.name || row.username;
+  return { parse_mode: 'HTML', link_preview_options: { is_disabled: true },
+    text: `<a href="tg://user?id=${row.user}">${regHtml(nick)}</a>\nИмя: ${regHtml(row.name ?? '—')}\nФакультет: ${regHtml(row.faculty ?? '—')}\nКурс: ${regHtml(row.course ?? '—')}\nELO: ${regHtml(row.elo ?? '—')}` };
+}
 async function registrationInfo(env, message, args, send) {
   const inClub = registrationClubChat(env, message.chat);
   if (!inClub) return { text: 'Команда /info доступна в общем чате клуба.' };
@@ -157,15 +170,16 @@ async function registrationInfo(env, message, args, send) {
   const row = await rq(env, `SELECT user,username,name,faculty,course,elo FROM registrations
     WHERE username=? AND public_profile=1 AND status IN ('submitted','approved')`, match[1].toLowerCase()).first();
   if (!row) return { text: 'Информация об участнике не найдена.' };
+  let member;
   try {
     // Usernames can change owners. Verify the current Telegram identity, fail closed on errors.
-    const member = await send(env, 'getChatMember', { chat_id: message.chat.id, user_id: row.user });
+    member = await send(env, 'getChatMember', { chat_id: message.chat.id, user_id: row.user });
     if (!member?.user || member.user.id !== row.user || regUsername(member.user.username) !== row.username ||
         !['creator','administrator','member','restricted'].includes(member.status) || (member.status === 'restricted' && !member.is_member)) {
       return { text: 'Не удалось подтвердить актуальный профиль.' };
     }
   } catch { return { text: 'Не удалось подтвердить профиль в Telegram. Попробуй позже.' }; }
-  return { text: `@${row.username}\nИмя: ${row.name}\nФакультет: ${row.faculty ?? '—'}\nКурс: ${row.course ?? '—'}\nELO: ${row.elo ?? '—'}` };
+  return registrationInfoCard(row, member.user);
 }
 
 export async function registrationMessage(env, message, command, args, send) {
