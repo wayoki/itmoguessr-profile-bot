@@ -2,10 +2,10 @@
   "script_id": "1uGLY_F2wUZE_Rcm8SB8p4NprT1mvRgry5qKm7KUfD70TO9D450utGbQm",
   "status": "live",
   "role": "profile",
-  "source_commit": "d4046b845b9e3b2f4eb9e886459e75673f467569",
-  "source_sha256": "f9ec2f4fd43bd829eb04eb3aac91a114bb970470d38e55ad76da0ac086c81a7f",
+  "source_commit": "9507313c8c443354035bfe7a6fd061149443dcca",
+  "source_sha256": "6b7ab0c79e1f50a782cb1e1214350ccdba5acdb266bf7d5b839b65ce0af13b31",
   "webapp_url": "https://script.google.com/macros/s/AKfycbxrHL9hjJ6Q58Y75B_rWg02ls4XK0Vo8CohiR2kzZyIw2PEx2WJN3YFGDjQE7C6bMyX/exec",
-  "google_deployment_version": 5,
+  "google_deployment_version": 6,
   "webhook_active": true,
   "group_admin_verified": true,
   "registration_transfer_complete": true,
@@ -17,7 +17,13 @@
     "unregistered": true
   },
   "pending_updates": 0,
-  "webhook_last_error": null,
-  "verified_at": "2026-12-03T21:03:40+03:00",
-  "game_source_commit": "79fbeca8479e23d3080020a535604be5cab1f510"
+  "webhook_last_error": "Read timeout expired",
+  "verified_at": "2026-12-03T21:21:36+03:00",
+  "game_source_commit": "79fbeca8479e23d3080020a535604be5cab1f510",
+  "public_profile_index_ready": true,
+  "indexed_public_profiles": 10,
+  "info_reads_sqlite": false,
+  "info_lookup_benchmark_ms": 330,
+  "group_ignore_http_roundtrip_ms": 914,
+  "webhook_last_error_at": "2026-12-03T21:10:36+03:00"
 }

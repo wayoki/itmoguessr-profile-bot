@@ -1,5 +1,5 @@
-const PROFILE_CODE_COMMIT = 'd4046b845b9e3b2f4eb9e886459e75673f467569';
-const PROFILE_CODE_SHA = 'f9ec2f4fd43bd829eb04eb3aac91a114bb970470d38e55ad76da0ac086c81a7f';
+const PROFILE_CODE_COMMIT = '9507313c8c443354035bfe7a6fd061149443dcca';
+const PROFILE_CODE_SHA = '6b7ab0c79e1f50a782cb1e1214350ccdba5acdb266bf7d5b839b65ce0af13b31';
 function runProfile_(name, event) {
   const cache=CacheService.getScriptCache(),key='profile-code:'+PROFILE_CODE_COMMIT;
   let source=cache.get(key);
